@@ -1,0 +1,216 @@
+{
+  "schema": "codebase-analysis/v1",
+  "root": "/Users/romeshpatil/aiskill_cicd/inventory-api/inventory-api",
+  "files_scanned": 23,
+  "truncated": false,
+  "detected": {
+    "language": [
+      {
+        "value": "TypeScript",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "runtime": [
+      {
+        "value": "Node.js",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "runtime_version": [
+      {
+        "value": "node >=20",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "framework": [
+      {
+        "value": "Express",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "package_manager": [
+      {
+        "value": "npm",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "entrypoints": [
+      {
+        "value": "dist/src/server.js",
+        "evidence": "package.json"
+      },
+      {
+        "value": "src/server.ts",
+        "evidence": "src/server.ts"
+      }
+    ],
+    "commands": {
+      "build": [
+        {
+          "cmd": "npm run build",
+          "evidence": "package.json"
+        }
+      ],
+      "run": [
+        {
+          "cmd": "npm run dev",
+          "evidence": "Makefile"
+        },
+        {
+          "cmd": "npm start",
+          "evidence": "Makefile"
+        },
+        {
+          "cmd": "npm start  (node dist/src/server.js)",
+          "evidence": "package.json"
+        }
+      ],
+      "test": [
+        {
+          "cmd": "npm test",
+          "evidence": "Makefile"
+        },
+        {
+          "cmd": "npm test",
+          "evidence": "package.json"
+        }
+      ]
+    },
+    "ports": [
+      {
+        "value": "3000",
+        "evidence": [
+          "src/config.ts"
+        ]
+      }
+    ],
+    "env_vars": [
+      {
+        "value": "ADMIN_API_TOKEN",
+        "evidence": [
+          "src/config.ts"
+        ]
+      },
+      {
+        "value": "DATABASE_URL",
+        "evidence": [
+          "scripts/migrate.ts",
+          "src/config.ts"
+        ]
+      },
+      {
+        "value": "LOG_LEVEL",
+        "evidence": [
+          "src/config.ts",
+          "src/logger.ts"
+        ]
+      },
+      {
+        "value": "LOW_STOCK_THRESHOLD",
+        "evidence": [
+          "src/config.ts"
+        ]
+      },
+      {
+        "value": "NODE_ENV",
+        "evidence": [
+          "src/config.ts"
+        ]
+      },
+      {
+        "value": "PGSSLMODE",
+        "evidence": [
+          "scripts/migrate.ts",
+          "src/db/postgresRepository.ts"
+        ]
+      },
+      {
+        "value": "PORT",
+        "evidence": [
+          "src/config.ts"
+        ]
+      }
+    ],
+    "secret_like_env_vars": [
+      "ADMIN_API_TOKEN"
+    ],
+    "databases": [
+      {
+        "value": "PostgreSQL",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "caches": [],
+    "queues": [],
+    "workers": [],
+    "scheduled_jobs": [],
+    "storage": [],
+    "integrations": [],
+    "monitoring": [
+      {
+        "value": "pino",
+        "evidence": [
+          "package.json"
+        ]
+      }
+    ],
+    "auth": [],
+    "serverless_handlers": [],
+    "os_dependencies": [],
+    "risks": []
+  },
+  "services": [
+    {
+      "path": ".",
+      "kind": "node",
+      "manifest": "package.json",
+      "name": "inventory-api"
+    }
+  ],
+  "existing_deployment_config": {
+    "dockerfile": [],
+    "docker_compose": [],
+    "dockerignore": [],
+    "kubernetes": [],
+    "helm": [],
+    "terraform": [],
+    "bicep": [],
+    "arm": [],
+    "cloudformation": [],
+    "cdk": [],
+    "pulumi": [],
+    "serverless": [],
+    "ci_cd": [],
+    "kustomize": []
+  },
+  "inferred": [
+    {
+      "trait": "monolith",
+      "reason": "one buildable unit found"
+    },
+    {
+      "trait": "api/web",
+      "reason": "HTTP framework or server start found"
+    }
+  ],
+  "traits": [
+    "api",
+    "monolith"
+  ],
+  "gaps": [
+    "no Dockerfile (only needed if the chosen service runs containers)"
+  ],
+  "note": "detected = read from files (see evidence); inferred = reasoning, confirm with the user"
+}

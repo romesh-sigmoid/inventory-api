@@ -1,0 +1,117 @@
+{
+  "schema": "validation-report/v1",
+  "root": "/Users/romeshpatil/aiskill_cicd/inventory-api/inventory-api",
+  "scope": [
+    "."
+  ],
+  "client_rules": {
+    "action_pinning": "tag",
+    "client_id": "_default"
+  },
+  "summary": {
+    "passed": 8,
+    "failed": 0,
+    "not_executed": 0,
+    "blocked": 4
+  },
+  "overall": "incomplete",
+  "results": [
+    {
+      "check": "terraform fmt",
+      "target": "infra/terraform",
+      "status": "passed",
+      "tool": "terraform fmt -check",
+      "detail": "",
+      "findings": []
+    },
+    {
+      "check": "terraform validate",
+      "target": "infra/terraform",
+      "status": "passed",
+      "tool": "terraform validate",
+      "detail": "ran in hashicorp/terraform:1.17.3 container on a scratch copy (init -backend=false; azurerm 4.81.0 + random 3.9.1 downloaded with permission C): configuration is valid",
+      "findings": []
+    },
+    {
+      "check": "tflint",
+      "target": "infra/terraform",
+      "status": "blocked",
+      "tool": "tflint",
+      "detail": "tflint not installed (not in Homebrew core: release binary from github.com/terraform-linters/tflint/releases, verify checksums.txt; needs permission C)",
+      "findings": []
+    },
+    {
+      "check": "terraform rules (built-in)",
+      "target": "infra/terraform",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "hadolint",
+      "target": "Dockerfile",
+      "status": "blocked",
+      "tool": "hadolint",
+      "detail": "hadolint not installed (brew install hadolint); built-in rules ran instead",
+      "findings": []
+    },
+    {
+      "check": "dockerfile rules (built-in)",
+      "target": "Dockerfile",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "actionlint",
+      "target": ".github/workflows/ci-cd.yml",
+      "status": "blocked",
+      "tool": "actionlint",
+      "detail": "actionlint not installed (brew install actionlint)",
+      "findings": []
+    },
+    {
+      "check": "pipeline gate rules (built-in)",
+      "target": ".github/workflows/ci-cd.yml",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "actionlint",
+      "target": ".github/workflows/deploy-env.yml",
+      "status": "blocked",
+      "tool": "actionlint",
+      "detail": "actionlint not installed (brew install actionlint)",
+      "findings": []
+    },
+    {
+      "check": "pipeline gate rules (built-in)",
+      "target": ".github/workflows/deploy-env.yml",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no findings",
+      "findings": []
+    },
+    {
+      "check": "secret exposure scan (built-in)",
+      "target": ".",
+      "status": "passed",
+      "tool": "built-in",
+      "detail": "no secret-like values found",
+      "findings": []
+    },
+    {
+      "check": "local end-to-end",
+      "target": "Dockerfile",
+      "status": "passed",
+      "tool": "docker build + run",
+      "detail": "image built; migration job command applied 001/002 against throwaway postgres:16; app ran as user node; /healthz /readyz /api/items/low-stock / -> 200; authed adjust 200; unauthenticated POST 401; clean SIGTERM stop",
+      "findings": []
+    }
+  ],
+  "note": "passed only means the listed check ran clean; blocked/not_executed checks did not run"
+}

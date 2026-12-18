@@ -1,0 +1,230 @@
+{
+  "schema": "service-recommendation/v1",
+  "cloud": "azure",
+  "inputs": {
+    "traits": [
+      "api",
+      "monolith"
+    ],
+    "runtimes": [
+      "node"
+    ],
+    "requirements": {
+      "cloud": "azure",
+      "region": "westeurope",
+      "environments": [
+        "dev",
+        "prod"
+      ],
+      "iac": "terraform",
+      "cicd": "github-actions",
+      "exposure": "public",
+      "custom_domain": false,
+      "database": {
+        "engine": "postgresql",
+        "mode": "new-managed",
+        "service": "Azure Database for PostgreSQL Flexible Server"
+      },
+      "traffic": "low",
+      "scale_to_zero": true,
+      "cost_sensitivity": "high",
+      "availability": "standard",
+      "kubernetes_required": false,
+      "long_running_requests": false,
+      "os_level_control": false,
+      "containerize": "either",
+      "complex_service_communication": false
+    },
+    "normalized": []
+  },
+  "recommended": {
+    "role": "recommended",
+    "id": "azure-app-service",
+    "name": "Azure App Service",
+    "kind": "paas",
+    "score": 3.0,
+    "why": [
+      "fits detected traits: api, monolith",
+      "single web/API app on a supported runtime: deploy code directly"
+    ],
+    "against": [
+      "App Service plans do not scale to zero"
+    ],
+    "strengths": [
+      "Deploy code directly, no container needed",
+      "Deployment slots for staged releases",
+      "Built-in auth, TLS and custom domains"
+    ],
+    "limits": [
+      "Always-on plan, no scale to zero",
+      "Not suited to many small services",
+      "Background work limited (WebJobs)"
+    ],
+    "ops_complexity": 1,
+    "portability": 3,
+    "compute_options": [],
+    "cost_drivers": [
+      "App Service plan tier and instance count",
+      "Slots share plan capacity",
+      "Egress"
+    ],
+    "security": [
+      "Managed identity",
+      "VNet integration and private endpoints",
+      "Easy Auth (Entra)"
+    ],
+    "lock_in": "medium (code is portable, platform config is not)",
+    "required_artifacts": [
+      "iac",
+      "app-service-config",
+      "app-settings",
+      "networking",
+      "pipeline"
+    ],
+    "external_skills": [
+      "azure:azure-prepare",
+      "azure:azure-validate",
+      "azure:python-appservice-deploy"
+    ],
+    "warnings": []
+  },
+  "alternative": {
+    "role": "alternative",
+    "id": "azure-container-apps",
+    "name": "Azure Container Apps",
+    "kind": "serverless-containers",
+    "score": 1.5,
+    "why": [
+      "fits detected traits: api",
+      "scales to zero"
+    ],
+    "against": [
+      "operational complexity 2/5"
+    ],
+    "strengths": [
+      "Scale to zero and KEDA event scaling",
+      "Revisions for blue/green and traffic split",
+      "Jobs for scheduled and event work",
+      "Dapr for service-to-service calls"
+    ],
+    "limits": [
+      "No direct Kubernetes API access",
+      "Fewer networking knobs than AKS",
+      "Per-app resource ceilings"
+    ],
+    "ops_complexity": 2,
+    "portability": 4,
+    "compute_options": [],
+    "cost_drivers": [
+      "vCPU-seconds and GiB-seconds (Consumption)",
+      "Dedicated workload profile hours if used",
+      "Egress and Log Analytics"
+    ],
+    "security": [
+      "Managed identity",
+      "VNet-integrated environments",
+      "Key Vault secret references"
+    ],
+    "lock_in": "medium (standard images, Azure-specific app spec)",
+    "required_artifacts": [
+      "iac",
+      "dockerfile",
+      "registry",
+      "container-apps-environment",
+      "container-app",
+      "scaling",
+      "networking",
+      "pipeline"
+    ],
+    "external_skills": [
+      "azure:azure-prepare",
+      "azure:azure-validate",
+      "devops-skills:dockerfile-generator"
+    ],
+    "warnings": []
+  },
+  "advanced": {
+    "role": "advanced",
+    "id": "azure-aks",
+    "name": "Azure Kubernetes Service (AKS)",
+    "kind": "kubernetes",
+    "score": -5.0,
+    "why": [
+      "fits detected traits: api"
+    ],
+    "against": [
+      "operational complexity 5/5",
+      "a single service at low/moderate traffic does not need a cluster",
+      "cluster has a fixed baseline cost",
+      "clusters do not scale to zero"
+    ],
+    "strengths": [
+      "Full Kubernetes API, Helm and operators",
+      "Fine control over networking, autoscaling and node pools",
+      "Portable manifests across clouds"
+    ],
+    "limits": [
+      "You own upgrades, node pools, ingress and policy",
+      "Needs Kubernetes skills on the team",
+      "Cluster costs exist even when idle"
+    ],
+    "ops_complexity": 5,
+    "portability": 5,
+    "compute_options": [],
+    "cost_drivers": [
+      "Node VM hours",
+      "Control plane tier (Free vs Standard/Premium)",
+      "Load balancer and public IPs",
+      "Log Analytics ingestion"
+    ],
+    "security": [
+      "Workload identity (Entra)",
+      "Network policies",
+      "Private API server",
+      "Azure Policy for AKS"
+    ],
+    "lock_in": "low (Kubernetes); medium for Azure add-ons",
+    "required_artifacts": [
+      "iac",
+      "dockerfile",
+      "registry",
+      "kubernetes-manifests",
+      "helm-chart",
+      "ingress",
+      "hpa",
+      "secrets-integration",
+      "monitoring",
+      "pipeline"
+    ],
+    "external_skills": [
+      "azure:azure-kubernetes",
+      "azure:azure-validate",
+      "devops-skills:k8s-yaml-generator",
+      "devops-skills:helm-generator"
+    ],
+    "warnings": []
+  },
+  "evaluated": [
+    {
+      "id": "azure-app-service",
+      "score": 3.0
+    },
+    {
+      "id": "azure-container-apps",
+      "score": 1.5
+    },
+    {
+      "id": "azure-functions",
+      "score": -2.0
+    },
+    {
+      "id": "azure-vm",
+      "score": -3.5
+    },
+    {
+      "id": "azure-aks",
+      "score": -5.0
+    }
+  ],
+  "note": "Deterministic first pass. Explain it to the user, ask about anything marked unknown, and let the user choose. No pricing figures are produced."
+}

@@ -1,0 +1,265 @@
+schema_version: '1.0'
+client_id: _default
+application:
+  name: inventory-api
+  type: web-api
+  language: TypeScript
+  framework: Express
+  architecture: monolith
+  traits:
+  - api
+  - monolith
+  facts_source: .devops/codebase-analysis.json
+  services:
+  - name: api
+    path: .
+    port: 3000
+    build_command: npm ci && npm run build
+    run_command: node dist/src/server.js
+    test_command: npm test
+    health_path: /healthz
+  dependencies:
+  - PostgreSQL
+cloud:
+  provider: azure
+  region: westeurope
+  environment_type: new
+  existing_resources: []
+deployment:
+  service: azure-container-apps
+  kind: serverless-containers
+  compute_option: consumption
+  selected_by: user
+  recommendation:
+    recommended: azure-container-apps
+    alternative: azure-app-service
+    advanced: azure-aks
+  environments:
+  - name: dev
+    production: false
+    approval_required: false
+  - name: prod
+    production: true
+    approval_required: true
+  strategy: revisions
+  rollback: re-activate the previous revision / redeploy previous image tag
+infrastructure:
+  iac: terraform
+  existing_iac: []
+  networking:
+    exposure: public
+    network: null
+    dns: null
+    tls: Azure-provided *.azurecontainerapps.io HTTPS endpoint (no custom domain)
+  database: Azure Database for PostgreSQL Flexible Server (new, one per environment;
+    Burstable B1ms in dev)
+  cache: null
+  message_broker: null
+  storage: null
+  availability: standard
+containerization:
+  required: true
+  dockerfile: generate
+  compose: false
+  base_image: node:22-bookworm-slim
+  registry:
+    type: acr
+    name: acrinventoryapi
+kubernetes:
+  enabled: false
+helm:
+  enabled: false
+cicd:
+  platform: github-actions
+  repository: null
+  branching: trunk with PRs to main
+  stages:
+  - checkout
+  - dependencies
+  - build
+  - unit-test
+  - quality-security-scan
+  - docker-build
+  - image-publish
+  - infra-validate
+  - deploy
+  - post-deploy-verify
+  approval_gates:
+  - prod
+  auth: OIDC workload identity federation (no stored cloud keys)
+security:
+  secrets_manager: Azure Key Vault
+  identity: user-assigned managed identity
+  network_security: ingress HTTPS only
+  container_security: non-root user, image scan in CI
+  compliance: []
+  secret_names:
+  - DATABASE_URL
+  - ADMIN_API_TOKEN
+monitoring:
+  logging: Log Analytics
+  metrics: Azure Monitor
+  tracing: null
+  alerting: null
+  backup: PostgreSQL Flexible Server automated backups (7 days default)
+  disaster_recovery: null
+external_skills:
+- id: devops-skills:terraform-generator
+  purpose: generate Terraform
+  operations:
+  - local files
+  status: unavailable
+  decided_at: '2026-12-18T13:09:03+00:00'
+  note: approved by user, but not installed; user chose not to install (C not granted);
+    internal specialist used
+- id: devops-skills:dockerfile-validator
+  purpose: hadolint + checkov on Dockerfiles
+  operations:
+  - temp venvs
+  status: unavailable
+  decided_at: '2026-12-18T13:09:03+00:00'
+  note: approved by user, but not installed; user chose not to install (C not granted);
+    internal specialist used
+- id: azure:azure-prepare
+  purpose: generate azure.yaml, Bicep/Terraform and Dockerfiles for azd projects (Container
+    Apps, App Service, Functions)
+  operations:
+  - local files
+  status: unavailable
+  decided_at: '2026-12-18T13:09:03+00:00'
+  note: approved by user, but not installed; user chose not to install (C not granted);
+    internal specialist used
+- id: devops-skills:dockerfile-generator
+  purpose: generate Dockerfile and .dockerignore
+  operations:
+  - local files
+  status: declined
+  decided_at: '2026-12-18T13:08:41+00:00'
+  note: declined by user; internal specialist used
+- id: devops-skills:github-actions-generator
+  purpose: generate GitHub Actions workflows
+  operations:
+  - local files
+  status: declined
+  decided_at: '2026-12-18T13:08:41+00:00'
+  note: declined by user; internal specialist used
+- id: devops-skills:github-actions-validator
+  purpose: actionlint + act
+  operations:
+  - downloads binaries
+  status: declined
+  decided_at: '2026-12-18T13:08:41+00:00'
+  note: declined by user; internal specialist used
+- id: azure:azure-validate
+  purpose: 'pre-deploy checks: Bicep/Terraform, RBAC, what-if'
+  operations:
+  - none
+  status: declined
+  decided_at: '2026-12-18T13:08:41+00:00'
+  note: declined by user; internal specialist used
+permissions:
+  inspect_codebase:
+    granted: true
+    scope: read-only scan of this repo
+    granted_at: null
+  use_external_skills:
+    granted: true
+    scope: only skills listed as approved in external_skills
+    granted_at: '2026-12-18T13:08:40+00:00'
+  install_dependencies:
+    granted: true
+    scope: 'terraform validate only: hashicorp/terraform:1.17.3 docker image + azurerm/random
+      provider download, run in a throwaway container on a scratch copy'
+    granted_at: '2026-12-18T13:22:02+00:00'
+  write_local_files:
+    granted: true
+    scope: .devops/, Dockerfile, .dockerignore, infra/terraform/**, .github/workflows/**
+      (no app code changes)
+    granted_at: '2026-12-18T13:07:59+00:00'
+  access_cloud:
+    granted: false
+    scope: null
+    granted_at: null
+  provision_infrastructure:
+    granted: false
+    scope: null
+    granted_at: null
+validation:
+  required_checks:
+  - terraform
+  - dockerfile
+  - github-actions
+  - secrets
+  report: validation-report.json
+  results:
+  - check: terraform fmt
+    target: infra/terraform
+    status: passed
+    detail: ''
+    tool: terraform fmt -check
+  - check: terraform validate
+    target: infra/terraform
+    status: passed
+    detail: 'ran in hashicorp/terraform:1.17.3 container on a scratch copy (init -backend=false;
+      azurerm 4.81.0 + random 3.9.1 downloaded with permission C): configuration is
+      valid'
+    tool: terraform validate
+  - check: tflint
+    target: infra/terraform
+    status: blocked
+    detail: 'tflint not installed (not in Homebrew core: release binary from github.com/terraform-linters/tflint/releases,
+      verify checksums.txt; needs permission C)'
+    tool: tflint
+  - check: terraform rules (built-in)
+    target: infra/terraform
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: hadolint
+    target: Dockerfile
+    status: blocked
+    detail: hadolint not installed (brew install hadolint); built-in rules ran instead
+    tool: hadolint
+  - check: dockerfile rules (built-in)
+    target: Dockerfile
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: actionlint
+    target: .github/workflows/ci-cd.yml
+    status: blocked
+    detail: actionlint not installed (brew install actionlint)
+    tool: actionlint
+  - check: pipeline gate rules (built-in)
+    target: .github/workflows/ci-cd.yml
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: actionlint
+    target: .github/workflows/deploy-env.yml
+    status: blocked
+    detail: actionlint not installed (brew install actionlint)
+    tool: actionlint
+  - check: pipeline gate rules (built-in)
+    target: .github/workflows/deploy-env.yml
+    status: passed
+    detail: no findings
+    tool: built-in
+  - check: secret exposure scan (built-in)
+    target: .
+    status: passed
+    detail: no secret-like values found
+    tool: built-in
+  - check: local end-to-end
+    target: Dockerfile
+    status: passed
+    detail: image built; migration job command applied 001/002 against throwaway postgres:16;
+      app ran as user node; /healthz /readyz /api/items/low-stock / -> 200; authed
+      adjust 200; unauthenticated POST 401; clean SIGTERM stop
+    tool: docker build + run
+authorization:
+  deployment_authorized: false
+  environment: null
+  authorized_by: null
+  authorized_at: null
+  scope: null

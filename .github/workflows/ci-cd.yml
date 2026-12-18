@@ -1,0 +1,121 @@
+# inventory-api: test -> validate IaC -> build image once -> deploy dev -> deploy prod (approval).
+# Cloud login is OIDC (azure/login + federated credential on a user-assigned identity); no stored keys.
+# Terraform is validated here but never applied by the pipeline: infrastructure changes are run by a person.
+# Actions are pinned to commit SHAs (tag in the comment); refresh with Dependabot.
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# PR runs cancel older PR runs; runs on main are never cancelled mid-deploy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_NAME: inventory-api
+  NODE_VERSION: "22"
+  TERRAFORM_VERSION: "1.17.3"
+  TRIVY_VERSION: "0.77.0"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: install
+        run: npm ci
+      - name: typecheck
+        run: npm run lint
+      - name: unit tests
+        run: npm test
+      - name: build
+        run: npm run build
+      - name: dependency audit (runtime deps)
+        run: npm audit --omit=dev --audit-level=high
+
+  infra-validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+      - name: terraform init (no backend, no cloud access)
+        run: terraform init -backend=false -input=false
+      - name: terraform validate
+        run: terraform validate
+
+  build:
+    needs: [test, infra-validate]
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: meta
+        run: echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - name: docker build
+        run: docker build --pull -t "${IMAGE_NAME}:${GITHUB_SHA}" .
+      - name: image scan (Trivy, fail on HIGH/CRITICAL with a fix available)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image \
+            --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress \
+            "${IMAGE_NAME}:${GITHUB_SHA}"
+      - name: save image (built once, promoted to every environment)
+        if: github.event_name != 'pull_request'
+        run: docker save "${IMAGE_NAME}:${GITHUB_SHA}" | gzip > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy-dev:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/deploy-env.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: dev
+      image_tag: ${{ needs.build.outputs.image_tag }}
+
+  deploy-prod:
+    needs: [build, deploy-dev]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/deploy-env.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: prod # required reviewers are set on the GitHub environment "prod"
+      image_tag: ${{ needs.build.outputs.image_tag }}

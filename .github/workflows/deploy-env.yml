@@ -1,0 +1,114 @@
+# Reusable deploy for one environment, called by ci-cd.yml.
+# Environment-scoped GitHub variables (names only, no secrets):
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID,
+#   RESOURCE_GROUP, ACR_NAME, CONTAINER_APP_NAME, MIGRATION_JOB_NAME
+# Values come from `terraform output` for that environment.
+# Order: push image -> run migration job with the new image -> roll the app -> smoke test
+# (roll back to the previous image if the smoke test fails).
+name: deploy-env
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      image_tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      IMAGE_NAME: inventory-api
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      RG: ${{ vars.RESOURCE_GROUP }}
+      ACR: ${{ vars.ACR_NAME }}
+      APP: ${{ vars.CONTAINER_APP_NAME }}
+      JOB: ${{ vars.MIGRATION_JOB_NAME }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: load image
+        run: gunzip -c image.tar.gz | docker load
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: az containerapp extension
+        run: az extension add --name containerapp --upgrade --yes --only-show-errors
+
+      - name: push image to ${{ inputs.environment }} registry
+        id: image
+        run: |
+          az acr login --name "$ACR"
+          image="${ACR}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+          docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "$image"
+          docker push "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: record current image (rollback target)
+        id: current
+        run: |
+          prev=$(az containerapp show -n "$APP" -g "$RG" --query "properties.template.containers[0].image" -o tsv)
+          echo "Current image: $prev"
+          echo "image=$prev" >> "$GITHUB_OUTPUT"
+
+      - name: run database migrations
+        env:
+          NEW_IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          az containerapp job update -n "$JOB" -g "$RG" --image "$NEW_IMAGE" --only-show-errors -o none
+          exec_name=$(az containerapp job start -n "$JOB" -g "$RG" --query name -o tsv)
+          echo "Started migration execution $exec_name"
+          for _ in $(seq 1 60); do
+            status=$(az containerapp job execution show -n "$JOB" -g "$RG" \
+              --job-execution-name "$exec_name" --query properties.status -o tsv)
+            echo "status: $status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed|Stopped|Degraded) echo "::error::migration $exec_name ended with $status"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::migration $exec_name timed out"; exit 1
+
+      - name: roll out new image
+        env:
+          NEW_IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          az containerapp update -n "$APP" -g "$RG" --image "$NEW_IMAGE" --only-show-errors -o none
+          fqdn=$(az containerapp show -n "$APP" -g "$RG" --query properties.configuration.ingress.fqdn -o tsv)
+          echo "APP_URL=https://$fqdn" >> "$GITHUB_ENV"
+
+      - name: smoke test
+        id: smoke
+        run: |
+          # Scale-to-zero: the first request may wait for a cold start.
+          curl --fail --silent --show-error --retry 10 --retry-delay 10 --retry-all-errors --max-time 30 "$APP_URL/healthz"
+          curl --fail --silent --show-error --retry 10 --retry-delay 10 --retry-all-errors --max-time 30 "$APP_URL/readyz"
+          curl --fail --silent --show-error --max-time 30 -o /dev/null "$APP_URL/api/items"
+          echo "Deployed $IMAGE_TAG to ${{ inputs.environment }}: $APP_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: roll back on failed smoke test
+        if: failure() && steps.smoke.outcome == 'failure' && steps.current.outputs.image != ''
+        env:
+          PREV_IMAGE: ${{ steps.current.outputs.image }}
+        run: |
+          echo "::warning::smoke test failed, rolling back to $PREV_IMAGE (database migrations are not reverted)"
+          az containerapp update -n "$APP" -g "$RG" --image "$PREV_IMAGE" --only-show-errors -o none

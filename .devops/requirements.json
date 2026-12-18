@@ -1,0 +1,19 @@
+{
+  "cloud": "azure",
+  "region": "westeurope",
+  "environments": ["dev", "prod"],
+  "iac": "terraform",
+  "cicd": "github-actions",
+  "exposure": "public",
+  "custom_domain": false,
+  "database": {"engine": "postgresql", "mode": "new-managed", "service": "Azure Database for PostgreSQL Flexible Server"},
+  "traffic": "low",
+  "scale_to_zero": true,
+  "cost_sensitivity": "high",
+  "availability": "standard",
+  "kubernetes_required": false,
+  "long_running_requests": false,
+  "os_level_control": false,
+  "containerize": "either",
+  "complex_service_communication": false
+}
